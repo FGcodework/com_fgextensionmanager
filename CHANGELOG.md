@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.28.1
+- **Sortable columns.** Click a column header (Extension, Status, Enabled, Installed, Available) to
+  sort: first click ascending, second descending, third back to the default order. The choice is
+  remembered in the browser. Rows without a value (e.g. no installed version) always stay at the end.
+  Status sorts updates first, errors last. A row's changelog detail moves together with it.
+- Narrow screens (where the column headers are hidden) get a "Sort by" dropdown with a
+  reverse-order button instead.
+- Zebra striping now follows the visible rows, so it stays correct after sorting or filtering.
+
 ## 1.28.0
 - **Safer downloads.** The package is now downloaded by the component itself instead of Joomla's
   `InstallerHelper::downloadPackage()`, which followed redirects without re-checking where they

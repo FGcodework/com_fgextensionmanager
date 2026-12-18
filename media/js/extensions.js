@@ -51,6 +51,8 @@ function fgemApplyFilters() {
 		}
 	});
 
+	fgemRestripe();
+
 	// "Nothing matches" message (with a way out) instead of a blank area.
 	var noResults = document.getElementById('fgem-no-results');
 
@@ -65,6 +67,209 @@ function fgemApplyFilters() {
 		status.textContent = fgemOptions.shownText
 			.replace('%1$d', shown)
 			.replace('%2$d', rows.length);
+	}
+}
+
+// Zebra striping follows the VISIBLE rows in their current order (the server
+// renders it by original position, which is wrong after sorting or filtering).
+function fgemRestripe() {
+	var visible = 0;
+
+	document.querySelectorAll('#fgem-table [role="row"][data-fgem-search]').forEach(function (row) {
+		if (row.style.display === 'none') {
+			return;
+		}
+
+		var background = visible % 2 === 1 ? 'var(--fgem-alt)' : '';
+
+		visible++;
+
+		Array.prototype.forEach.call(row.children, function (cell) {
+			if (cell.getAttribute('role') === 'cell') {
+				cell.style.backgroundColor = background;
+			}
+		});
+	});
+}
+
+// Column sorting. key '' = the server's order (by name); dir 1 = ascending.
+var fgemSort      = {key: '', dir: 1};
+var fgemSortStore = 'com_fgextensionmanager.sort';
+var fgemCollator  = window.Intl && Intl.Collator ? new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'}) : null;
+
+function fgemCompare(a, b) {
+	if (fgemCollator) {
+		return fgemCollator.compare(a, b);
+	}
+
+	return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+function fgemSyncSortUi() {
+	document.querySelectorAll('#fgem-table [data-fgem-sort-col]').forEach(function (header) {
+		if (header.getAttribute('data-fgem-sort-col') === fgemSort.key) {
+			header.setAttribute('aria-sort', fgemSort.dir === 1 ? 'ascending' : 'descending');
+		} else {
+			header.removeAttribute('aria-sort');
+		}
+	});
+
+	var select = document.getElementById('fgem-sort-select');
+	var dirBtn = document.getElementById('fgem-sort-dir');
+
+	if (select) {
+		select.value = fgemSort.key;
+	}
+
+	if (dirBtn) {
+		dirBtn.disabled    = fgemSort.key === '';
+		dirBtn.textContent = fgemSort.dir === 1 ? '\u2191' : '\u2193';
+	}
+}
+
+function fgemApplySort() {
+	var table = document.getElementById('fgem-table');
+
+	if (!table) {
+		return;
+	}
+
+	var entries = [];
+
+	// A row and its changelog detail row (if any) always travel together.
+	table.querySelectorAll(':scope > [role="row"][data-fgem-search]').forEach(function (row) {
+		var next = row.nextElementSibling;
+
+		entries.push({
+			row: row,
+			detail: next && next.classList.contains('fgem-detail-row') ? next : null,
+			index: parseInt(row.getAttribute('data-fgem-index'), 10) || 0
+		});
+	});
+
+	var attr = 'data-fgem-sort-' + fgemSort.key;
+
+	entries.sort(function (x, y) {
+		if (fgemSort.key === '') {
+			return x.index - y.index;
+		}
+
+		var a = x.row.getAttribute(attr) || '';
+		var b = y.row.getAttribute(attr) || '';
+
+		// Empty values (nothing installed / no version) stay at the end either way.
+		if (a === '' && b !== '') {
+			return 1;
+		}
+
+		if (b === '' && a !== '') {
+			return -1;
+		}
+
+		var result = fgemCompare(a, b) * fgemSort.dir;
+
+		if (result === 0) {
+			result = fgemCompare(x.row.getAttribute('data-fgem-sort-name') || '', y.row.getAttribute('data-fgem-sort-name') || '');
+		}
+
+		return result !== 0 ? result : x.index - y.index;
+	});
+
+	entries.forEach(function (entry) {
+		table.appendChild(entry.row);
+
+		if (entry.detail) {
+			table.appendChild(entry.detail);
+		}
+	});
+
+	fgemSyncSortUi();
+	fgemRestripe();
+}
+
+function fgemSetSort(key, dir) {
+	fgemSort.key = key;
+	fgemSort.dir = dir;
+	fgemApplySort();
+
+	try {
+		window.localStorage.setItem(fgemSortStore, key === '' ? '' : key + ':' + dir);
+	} catch (e) {
+		// Storage can be blocked; sorting itself still works for this page view.
+	}
+}
+
+function fgemInitSort() {
+	var headerButtons = document.querySelectorAll('#fgem-table [data-fgem-sort]');
+
+	if (!headerButtons.length) {
+		return;
+	}
+
+	// First click: ascending, second: descending, third: back to the default order.
+	headerButtons.forEach(function (button) {
+		button.addEventListener('click', function () {
+			var key = button.getAttribute('data-fgem-sort');
+
+			if (fgemSort.key !== key) {
+				fgemSetSort(key, 1);
+			} else if (fgemSort.dir === 1) {
+				fgemSetSort(key, -1);
+			} else {
+				fgemSetSort('', 1);
+			}
+		});
+	});
+
+	var select = document.getElementById('fgem-sort-select');
+	var dirBtn = document.getElementById('fgem-sort-dir');
+
+	if (select) {
+		select.addEventListener('change', function () {
+			fgemSetSort(select.value, select.value === '' ? 1 : fgemSort.dir);
+		});
+	}
+
+	if (dirBtn) {
+		dirBtn.addEventListener('click', function () {
+			if (fgemSort.key !== '') {
+				fgemSetSort(fgemSort.key, -fgemSort.dir);
+			}
+		});
+	}
+
+	// The column headers are visually hidden on narrow screens (the select
+	// replaces them there), so keep their buttons out of the tab order.
+	if (window.matchMedia) {
+		var narrow     = window.matchMedia('(max-width: 767.98px)');
+		var setTabbing = function () {
+			headerButtons.forEach(function (button) {
+				button.tabIndex = narrow.matches ? -1 : 0;
+			});
+		};
+
+		setTabbing();
+
+		if (narrow.addEventListener) {
+			narrow.addEventListener('change', setTabbing);
+		}
+	}
+
+	// Restore the last choice (only a key that exists in this table is accepted).
+	var stored = '';
+
+	try {
+		stored = window.localStorage.getItem(fgemSortStore) || '';
+	} catch (e) {
+		stored = '';
+	}
+
+	var parts = stored.split(':');
+
+	if (parts[0] !== '' && document.querySelector('#fgem-table [data-fgem-sort="' + parts[0].replace(/[^a-z]/g, '') + '"]')) {
+		fgemSort.key = parts[0].replace(/[^a-z]/g, '');
+		fgemSort.dir = parts[1] === '-1' ? -1 : 1;
+		fgemApplySort();
 	}
 }
 
@@ -196,6 +401,8 @@ document.addEventListener('DOMContentLoaded', function () {
 	});
 
 	fgemOptions = window.Joomla && Joomla.getOptions ? Joomla.getOptions('com_fgextensionmanager.extensions', {}) : {};
+
+	fgemInitSort();
 
 	var filterInput = document.getElementById('fgem-filter');
 

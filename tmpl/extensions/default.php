@@ -28,6 +28,18 @@ $stateMeta = [
 	'error'             => ['badge' => 'bg-danger', 'label' => 'COM_FGEXTENSIONMANAGER_STATE_ERROR'],
 ];
 
+// Order of the "Status" column when sorting: updates first, errors last.
+$stateOrder = ['update_available' => 0, 'installed' => 1, 'not_installed' => 2, 'incompatible' => 3, 'error' => 4];
+
+// Sortable columns: data key => language key (the "Actions" column is not sortable).
+$sortColumns = [
+	'name'      => 'COM_FGEXTENSIONMANAGER_COL_NAME',
+	'state'     => 'COM_FGEXTENSIONMANAGER_COL_STATE',
+	'enabled'   => 'COM_FGEXTENSIONMANAGER_COL_ENABLED',
+	'installed' => 'COM_FGEXTENSIONMANAGER_COL_INSTALLED_VERSION',
+	'available' => 'COM_FGEXTENSIONMANAGER_COL_AVAILABLE_VERSION',
+];
+
 $selfItem = null;
 
 foreach ($this->items as $key => $item)
@@ -183,6 +195,18 @@ usort($this->items, function ($a, $b) use ($order) {
 			placeholder="<?php echo Text::_('COM_FGEXTENSIONMANAGER_FILTER_PLACEHOLDER'); ?>"
 		>
 		<?php endif; ?>
+		<?php if (!empty($this->items)) : ?>
+		<?php // Narrow screens: the column headers are visually hidden there, so sorting moves to this control. ?>
+		<div class="d-flex d-md-none gap-1 align-items-center">
+			<select id="fgem-sort-select" class="form-select form-select-sm" aria-label="<?php echo htmlspecialchars(Text::_('COM_FGEXTENSIONMANAGER_SORT_LABEL'), ENT_QUOTES, 'UTF-8'); ?>">
+				<option value=""><?php echo Text::_('COM_FGEXTENSIONMANAGER_SORT_DEFAULT'); ?></option>
+				<?php foreach ($sortColumns as $sortKey => $sortLabelKey) : ?>
+					<option value="<?php echo $sortKey; ?>"><?php echo Text::_($sortLabelKey); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<button type="button" id="fgem-sort-dir" class="btn btn-sm btn-outline-secondary" aria-label="<?php echo htmlspecialchars(Text::_('COM_FGEXTENSIONMANAGER_SORT_REVERSE'), ENT_QUOTES, 'UTF-8'); ?>" disabled>&#8593;</button>
+		</div>
+		<?php endif; ?>
 		<p class="mb-0 text-muted ms-auto">
 			<?php echo Text::sprintf('COM_FGEXTENSIONMANAGER_EXTENSIONS_COUNT', count($this->items)); ?>
 			<?php if (!empty($this->lastChecked)) : ?>
@@ -202,11 +226,16 @@ usort($this->items, function ($a, $b) use ($order) {
 	<div class="table-responsive" id="fgem-table-wrapper">
 	<div id="fgem-table" role="table">
 		<div role="row">
-			<div role="columnheader"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_NAME'); ?></div>
-			<div role="columnheader"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_STATE'); ?></div>
-			<div role="columnheader"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_ENABLED'); ?></div>
-			<div role="columnheader"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_INSTALLED_VERSION'); ?></div>
-			<div role="columnheader"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_AVAILABLE_VERSION'); ?></div>
+			<?php foreach ($sortColumns as $sortKey => $sortLabelKey) : ?>
+				<div role="columnheader" data-fgem-sort-col="<?php echo $sortKey; ?>">
+					<button
+						type="button"
+						class="fgem-sort"
+						data-fgem-sort="<?php echo $sortKey; ?>"
+						title="<?php echo htmlspecialchars(Text::sprintf('COM_FGEXTENSIONMANAGER_SORT_BY', Text::_($sortLabelKey)), ENT_QUOTES, 'UTF-8'); ?>"
+					><?php echo Text::_($sortLabelKey); ?></button>
+				</div>
+			<?php endforeach; ?>
 			<div role="columnheader" class="text-end"><?php echo Text::_('COM_FGEXTENSIONMANAGER_COL_ACTIONS'); ?></div>
 		</div>
 		<?php foreach ($this->items as $i => $item) :
@@ -223,7 +252,25 @@ usort($this->items, function ($a, $b) use ($order) {
 			// like the hidden-<tr> nth-child bug from 1.13.4).
 			$cellStyle = $i % 2 === 1 ? ' style="background-color: var(--fgem-alt);"' : '';
 		?>
-			<div role="row" data-fgem-search="<?php echo $searchText; ?>" data-fgem-state="<?php echo htmlspecialchars($item->state, ENT_QUOTES, 'UTF-8'); ?>">
+			<?php
+			// Sort keys: an empty value always sorts last, in either direction.
+			$isInstalled = in_array($item->state, ['installed', 'update_available'], true);
+			$sortAttrs   = [
+				'index'     => (int) $i,
+				'name'      => TextHelper::lower((string) ($item->name ?? $item->label)),
+				'state'     => $stateOrder[$item->state] ?? 9,
+				'enabled'   => $isInstalled ? ($item->enabled ? 0 : 1) : '',
+				'installed' => (string) $item->installed_version,
+				'available' => (string) $item->available_version,
+			];
+			$sortData = '';
+
+			foreach ($sortAttrs as $sortName => $sortValue)
+			{
+				$sortData .= ' data-fgem-' . ($sortName === 'index' ? 'index' : 'sort-' . $sortName) . '="' . htmlspecialchars((string) $sortValue, ENT_QUOTES, 'UTF-8') . '"';
+			}
+			?>
+			<div role="row" data-fgem-search="<?php echo $searchText; ?>" data-fgem-state="<?php echo htmlspecialchars($item->state, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $sortData; ?>>
 				<div role="cell" data-row-start<?php echo $cellStyle; ?>>
 					<?php
 					$displayName = (string) ($item->name ?? $item->label);
