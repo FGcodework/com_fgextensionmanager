@@ -60,6 +60,11 @@ class HtmlView extends BaseHtmlView
 	 */
 	protected $updateAvailableCount = 0;
 
+	/**
+	 * @var  string|null  Why the GitHub topic search found nothing, if it failed.
+	 */
+	protected $discoveryError = null;
+
 	public function display($tpl = null): void
 	{
 		if (!function_exists('curl_init'))
@@ -75,6 +80,7 @@ class HtmlView extends BaseHtmlView
 		$this->stale        = $result->stale;
 		$this->staleSince   = $result->stale_since;
 		$this->lastChecked  = $result->last_checked;
+		$this->discoveryError = $result->discovery_error ?? null;
 		$this->canDoActions = ContentHelper::getActions('com_fgextensionmanager');
 
 		// Includes a pending self-update too (self isn't pulled out of

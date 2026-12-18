@@ -43,6 +43,14 @@ class RepoHelper
 	private static ?int $oldestDataTimestamp = null;
 
 	/**
+	 * Why the GitHub topic search returned nothing (rate limit, DNS, proxy,
+	 * certificate ...), or null if it did not fail. Reset in getCatalog() and
+	 * set by buildRepoRows(), so the view can say WHY the list is empty
+	 * instead of only "no repositories found".
+	 */
+	private static ?string $discoveryError = null;
+
+	/**
 	 * Build the full catalog (one entry per configured repo).
 	 *
 	 * @param   boolean  $refresh  Bypass the local cache and re-fetch every repo.
@@ -58,6 +66,7 @@ class RepoHelper
 		self::$anyStale             = false;
 		self::$oldestStaleTimestamp = null;
 		self::$oldestDataTimestamp  = null;
+		self::$discoveryError       = null;
 
 		$params       = ComponentHelper::getParams('com_fgextensionmanager');
 		$cacheMinutes = (int) $params->get('cache_minutes', 30);
@@ -321,6 +330,7 @@ class RepoHelper
 			'stale'        => self::$anyStale,
 			'stale_since'  => self::$oldestStaleTimestamp,
 			'last_checked' => self::$oldestDataTimestamp,
+			'discovery_error' => self::$discoveryError,
 		];
 	}
 
@@ -955,6 +965,13 @@ class RepoHelper
 
 		$discoverError = null;
 		$discovered    = self::discoverRepos($discoverOwner, $discoverTopic, $timeout, $cacheMinutes, $refresh, $discoverError);
+
+		// Only a search that came back EMPTY is reported: a partial result or a
+		// stale-cache fallback is already covered by the "stale data" notice.
+		if ($discovered === [] && $discoverError !== null && $discoverError !== '')
+		{
+			self::$discoveryError = $discoverError;
+		}
 
 		foreach ($discovered as $repo)
 		{

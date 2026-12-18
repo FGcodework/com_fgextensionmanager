@@ -217,8 +217,14 @@ usort($this->items, function ($a, $b) use ($order) {
 	</div>
 
 	<?php if (empty($this->items)) : ?>
-		<div class="alert alert-info">
-			<?php echo Text::_('COM_FGEXTENSIONMANAGER_NO_REPOS_CONFIGURED'); ?>
+		<div class="alert alert-<?php echo empty($this->discoveryError) ? 'info' : 'warning'; ?>">
+			<?php if (!empty($this->discoveryError)) : ?>
+				<strong><?php echo Text::_('COM_FGEXTENSIONMANAGER_ERROR_DISCOVERY'); ?></strong>
+				<div class="mt-1"><?php echo Text::_('COM_FGEXTENSIONMANAGER_ERROR_DISCOVERY_REASON'); ?> <code><?php echo htmlspecialchars((string) $this->discoveryError, ENT_QUOTES, 'UTF-8'); ?></code></div>
+				<div class="mt-1"><?php echo Text::_('COM_FGEXTENSIONMANAGER_ERROR_DISCOVERY_HINT'); ?></div>
+			<?php else : ?>
+				<?php echo Text::_('COM_FGEXTENSIONMANAGER_NO_REPOS_CONFIGURED'); ?>
+			<?php endif; ?>
 		</div>
 	<?php else : ?>
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.28.2
+- The list no longer says only "no repositories found" when GitHub could not be reached. If the topic
+  search fails (rate limit, DNS, firewall, proxy, certificate ...), the actual reason is shown
+  above the empty list. The cause was already detected internally but never displayed.
+
 ## 1.28.1
 - **Sortable columns.** Click a column header (Extension, Status, Enabled, Installed, Available) to
   sort: first click ascending, second descending, third back to the default order. The choice is
